@@ -124,7 +124,7 @@ namespace gazebo
         }
         catch (const std::exception &e)
         {
-            const std::string error_msg = "Failed to detach: " + std::string(e.what());
+            const std::string error_msg = "Failed to attach: " + std::string(e.what());
             RCLCPP_FATAL_STREAM(rclcpp::get_logger("rclcpp"), error_msg);
             res->message = error_msg;
             res->success = false;
@@ -142,6 +142,12 @@ namespace gazebo
     {
         RCLCPP_INFO_STREAM(rclcpp::get_logger("rclcpp"),
                            "Received request to detach model: '" << req->model_name_1 << "' from '" << req->model_name_2);
+
+        // Restores the previous pause state on every exit path, including exceptions
+        PauseGuard pause_guard(world_);
+
+        // block any other physics pose updates
+        boost::recursive_mutex::scoped_lock plock(*(world_->Physics()->GetPhysicsUpdateMutex()));
 
         const std::string &model_1_name = req->model_name_1;
         const std::string &model_2_name = req->model_name_2;
@@ -231,8 +237,6 @@ namespace gazebo
         if (joint == nullptr)
             throw std::runtime_error("No joint on model " + m1->GetName() + " by name " + joint_name);
 
-        const bool is_paused = world_->IsPaused();
-        world_->SetPaused(true);
         bool success = m1->RemoveJoint(joint_name);
 
         if (!success)
@@ -256,7 +260,6 @@ namespace gazebo
         {
             m1->AddChild(obj);
         }
-        world_->SetPaused(is_paused);
 
         return;
     }
